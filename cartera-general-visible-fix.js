@@ -47,6 +47,20 @@
           ? carteraAnterior
           : '__GENERAL__';
 
+      // El selector de destino de Importar PDF debe usar exactamente
+      // las mismas carteras cargadas arriba.
+      const importSelect=document.getElementById('importPortfolio');
+      if(importSelect){
+        const importAnterior=importSelect.value;
+        importSelect.innerHTML=
+          '<option value="">Seleccione cartera destino</option>'+
+          carteras.map(c=>'<option value="'+c.id+'">'+esc(c.nombre)+'</option>').join('');
+        if(importAnterior &&
+           [...importSelect.options].some(o=>o.value===importAnterior)){
+          importSelect.value=importAnterior;
+        }
+      }
+
       if(sellerSelect){
         const vendedorAnterior=sellerSelect.value;
         sellerSelect.innerHTML=
