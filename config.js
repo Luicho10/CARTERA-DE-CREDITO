@@ -2,27 +2,116 @@ window.CARTERA_CONFIG={supabaseUrl:'https://layqqdkatatutmexoqrl.supabase.co',su
 
 (function(){
   const start=()=>{
-    const client=window.supabase.createClient(window.CARTERA_CONFIG.supabaseUrl,window.CARTERA_CONFIG.supabaseKey);
+    const client=window.supabase.createClient(window.CARTERA_CONFIG.supabaseUrl,window.CARTERA_CONFIG.supabaseKey,{
+      auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}
+    });
+    window.CARTERA_AUTH_CLIENT=client;
     const app=document.getElementById('app');
     if(!app)return;
     app.style.display='none';
+
     const gate=document.createElement('div');
     gate.id='authGate';
-    gate.innerHTML='<div class="auth-box"><div class="auth-brand">CARTERA DE CRÉDITO</div><div class="auth-sub">Acceso restringido</div><form id="authForm"><input id="authEmail" type="email" autocomplete="username" placeholder="Correo electrónico" required><input id="authPassword" type="password" autocomplete="current-password" placeholder="Contraseña" required><button type="submit">INGRESAR</button><button id="forgotPassword" type="button" class="auth-link">Olvidé mi contraseña</button><div id="authMsg"></div></form><form id="resetForm" style="display:none"><div class="auth-sub">Restablecer contraseña</div><input id="newPassword" type="password" autocomplete="new-password" placeholder="Nueva contraseña" minlength="8" required><input id="confirmPassword" type="password" autocomplete="new-password" placeholder="Confirmar nueva contraseña" minlength="8" required><button type="submit">GUARDAR CONTRASEÑA</button><button id="backToLogin" type="button" class="auth-link">Volver al ingreso</button><div id="resetMsg"></div></form></div>';
+    gate.innerHTML='<div class="auth-box"><div class="auth-brand">CARTERA DE CRÉDITO</div><div class="auth-sub">Acceso restringido · Ingrese su correo registrado</div><form id="authForm"><input id="authEmail" type="email" autocomplete="email" placeholder="Correo electrónico" required><button type="submit">ENVIAR ENLACE DE ACCESO</button><div id="authMsg" role="status" aria-live="polite"></div></form><button id="logoutBtn" type="button" class="auth-link" style="display:none">Cerrar sesión</button></div>';
     const style=document.createElement('style');
-    style.textContent='#authGate{position:fixed;inset:0;z-index:99999;background:#f5f8f4;display:flex;align-items:center;justify-content:center;font-family:Arial,sans-serif}.auth-box{width:360px;max-width:calc(100vw - 40px);background:#fff;border:1px solid #dbe6d7;border-radius:12px;padding:32px;box-shadow:0 8px 30px rgba(0,0,0,.08)}.auth-brand{font-size:24px;font-weight:800;color:#176b3a}.auth-sub{margin:6px 0 24px;color:#68746b;font-size:14px}.auth-box input{box-sizing:border-box;width:100%;padding:12px 13px;margin:0 0 12px;border:1px solid #cfd8cf;border-radius:7px;font-size:14px}.auth-box button{width:100%;padding:12px;border:0;border-radius:7px;background:#176b3a;color:#fff;font-weight:700;cursor:pointer}.auth-box button:disabled{opacity:.6}.auth-box .auth-link{margin-top:10px;background:transparent;color:#176b3a;text-decoration:underline;padding:7px;font-weight:400}.auth-box #authMsg,.auth-box #resetMsg{min-height:20px;margin-top:12px;text-align:center;color:#b42318;font-size:13px}';
-    document.head.appendChild(style);document.body.appendChild(gate);
-    const msg=document.getElementById('authMsg');const form=document.getElementById('authForm');const btn=form.querySelector('button[type="submit"]');const resetForm=document.getElementById('resetForm');const resetMsg=document.getElementById('resetMsg');let recoveryRequested=false;const showReset=()=>{form.style.display='none';resetForm.style.display='block';open()};
-    const open=()=>{gate.style.display='flex';app.style.display='none'};
-    const close=()=>{gate.style.display='none';app.style.display=''};
-    async function ensureAccess(){const {data}=await client.auth.getSession();if(recoveryRequested||location.hash.includes('type=recovery')){showReset();return;}if(!data.session){sessionStorage.removeItem('cartera-auth-handoff-v2');open();return;}if(sessionStorage.getItem('cartera-auth-handoff-v2')==='1'){sessionStorage.removeItem('cartera-auth-handoff-v2');close();return;}open();}
-    form.addEventListener('submit',async e=>{e.preventDefault();btn.disabled=true;msg.textContent='Verificando acceso…';const email=document.getElementById('authEmail').value.trim();const password=document.getElementById('authPassword').value;const {error}=await client.auth.signInWithPassword({email,password});if(error){msg.textContent='Correo o contraseña incorrectos.';btn.disabled=false;return}sessionStorage.setItem('cartera-auth-handoff-v2','1');location.reload()});
-    document.getElementById('forgotPassword').addEventListener('click',async()=>{const email=document.getElementById('authEmail').value.trim();if(!email){msg.textContent='Ingrese su correo electrónico para recibir el enlace.';return}const forgot=document.getElementById('forgotPassword');forgot.disabled=true;msg.style.color='#176b3a';msg.textContent='Solicitando enlace de recuperación…';try{const {error}=await client.auth.resetPasswordForEmail(email,{redirectTo:window.location.origin+window.location.pathname});if(error)throw error;msg.style.color='#176b3a';msg.textContent='Si la cuenta existe, recibirá un enlace para restablecer la contraseña.'}catch(error){console.error(error);msg.style.color='#b42318';msg.textContent='No se pudo solicitar el enlace. Intente nuevamente.'}finally{forgot.disabled=false}});
-    document.getElementById('backToLogin').addEventListener('click',()=>{resetForm.style.display='none';form.style.display='block';resetMsg.textContent='';history.replaceState(null,'',location.pathname+location.search)});
-    resetForm.addEventListener('submit',async e=>{e.preventDefault();const password=document.getElementById('newPassword').value;const confirm=document.getElementById('confirmPassword').value;if(password.length<8){resetMsg.textContent='La contraseña debe tener al menos 8 caracteres.';return}if(password!==confirm){resetMsg.textContent='Las contraseñas no coinciden.';return}const save=resetForm.querySelector('button[type="submit"]');save.disabled=true;resetMsg.style.color='#176b3a';resetMsg.textContent='Actualizando contraseña…';try{const {error}=await client.auth.updateUser({password});if(error)throw error;await client.auth.signOut();sessionStorage.removeItem('cartera-auth-ready');sessionStorage.removeItem('cartera-auth-handoff-v2');history.replaceState(null,'',location.pathname+location.search);resetForm.style.display='none';form.style.display='block';document.getElementById('authPassword').value='';resetMsg.textContent='';msg.style.color='#176b3a';msg.textContent='Contraseña actualizada. Ingrese con su nueva contraseña.';open()}catch(error){console.error(error);resetMsg.style.color='#b42318';resetMsg.textContent='No se pudo actualizar. Solicite un nuevo enlace e intente nuevamente.'}finally{save.disabled=false}});
-    client.auth.onAuthStateChange((event)=>{if(event==='PASSWORD_RECOVERY'){recoveryRequested=true;showReset()}if(event==='SIGNED_OUT'){sessionStorage.removeItem('cartera-auth-ready');sessionStorage.removeItem('cartera-auth-handoff-v2');open()}});
-    ensureAccess();
-    window.CARTERA_AUTH={client,logout:async()=>{await client.auth.signOut();sessionStorage.removeItem('cartera-auth-ready');sessionStorage.removeItem('cartera-auth-handoff-v2');location.reload()}};
+    style.textContent='#authGate{position:fixed;inset:0;z-index:99999;background:#f5f8f4;display:flex;align-items:center;justify-content:center;font-family:Arial,sans-serif}.auth-box{width:360px;max-width:calc(100vw - 40px);background:#fff;border:1px solid #dbe6d7;border-radius:12px;padding:32px;box-shadow:0 8px 30px rgba(0,0,0,.08)}.auth-brand{font-size:24px;font-weight:800;color:#176b3a}.auth-sub{margin:6px 0 24px;color:#68746b;font-size:14px;line-height:1.5}.auth-box input{box-sizing:border-box;width:100%;padding:12px 13px;margin:0 0 12px;border:1px solid #cfd8cf;border-radius:7px;font-size:14px}.auth-box button{width:100%;padding:12px;border:0;border-radius:7px;background:#176b3a;color:#fff;font-weight:700;cursor:pointer}.auth-box button:disabled{opacity:.6}.auth-box .auth-link{margin-top:10px;background:transparent;color:#176b3a;text-decoration:underline;padding:7px;font-weight:400}.auth-box #authMsg{min-height:36px;margin-top:12px;text-align:center;color:#b42318;font-size:13px;line-height:1.45}';
+    document.head.appendChild(style);
+    document.body.appendChild(gate);
+
+    const form=document.getElementById('authForm');
+    const msg=document.getElementById('authMsg');
+    const btn=form.querySelector('button[type="submit"]');
+    const logoutBtn=document.getElementById('logoutBtn');
+    let validationInProgress=false;
+    let allowed=false;
+
+    const open=(message='')=>{
+      allowed=false;
+      gate.style.display='flex';
+      app.style.display='none';
+      logoutBtn.style.display='none';
+      if(message)msg.textContent=message;
+    };
+    const close=()=>{
+      allowed=true;
+      gate.style.display='none';
+      app.style.display='';
+    };
+
+    async function validateSession(){
+      if(validationInProgress)return;
+      validationInProgress=true;
+      try{
+        const {data,error}=await client.auth.getSession();
+        if(error)throw error;
+        if(!data.session){open();return;}
+        const {data:active,error:checkError}=await client.rpc('es_usuario_activo');
+        if(checkError)throw checkError;
+        if(active!==true){
+          await client.auth.signOut();
+          open('Su usuario no está habilitado para acceder. Contacte al administrador.');
+          return;
+        }
+        close();
+      }catch(error){
+        console.error('Validación de acceso:',error);
+        open('No se pudo validar el acceso. Verifique su conexión e intente nuevamente.');
+      }finally{
+        validationInProgress=false;
+      }
+    }
+
+    form.addEventListener('submit',async e=>{
+      e.preventDefault();
+      const email=document.getElementById('authEmail').value.trim().toLowerCase();
+      if(!email)return;
+      btn.disabled=true;
+      msg.style.color='#176b3a';
+      msg.textContent='Solicitando enlace seguro…';
+      try{
+        const {error}=await client.auth.signInWithOtp({
+          email,
+          options:{
+            shouldCreateUser:false,
+            emailRedirectTo:window.location.origin+window.location.pathname
+          }
+        });
+        if(error)throw error;
+        msg.style.color='#176b3a';
+        msg.textContent='Si el correo está registrado y habilitado, recibirá un enlace de acceso. Revise también correo no deseado.';
+      }catch(error){
+        console.error('Solicitud de enlace:',error);
+        msg.style.color='#b42318';
+        msg.textContent='No se pudo enviar el enlace. Verifique el correo o intente nuevamente más tarde.';
+      }finally{
+        btn.disabled=false;
+      }
+    });
+
+    logoutBtn.addEventListener('click',async()=>{
+      logoutBtn.disabled=true;
+      try{await client.auth.signOut();open('Sesión cerrada.');}
+      finally{logoutBtn.disabled=false;}
+    });
+
+    client.auth.onAuthStateChange((event)=>{
+      if(event==='SIGNED_OUT'){open('Sesión cerrada.');return;}
+      if(event==='SIGNED_IN'||event==='TOKEN_REFRESHED'||event==='USER_UPDATED'){
+        setTimeout(()=>{validateSession();},0);
+      }
+    });
+
+    window.CARTERA_AUTH={
+      client,
+      logout:async()=>{
+        await client.auth.signOut();
+        open('Sesión cerrada.');
+      },
+      validate:validateSession
+    };
+    validateSession();
   };
-  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);else start();
+
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);
+  else start();
 })();
