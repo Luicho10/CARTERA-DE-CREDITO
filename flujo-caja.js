@@ -35,7 +35,32 @@
     ['fcCurrency','fcPortfolio','fcSeller','fcDays','fcRateOverdue','fcRate0','fcRate1','fcRate2','fcRate3'].forEach(id=>document.getElementById(id).addEventListener('input',apply));
     document.getElementById('fcPortfolio').addEventListener('change',apply);document.getElementById('fcSeller').addEventListener('change',apply);document.getElementById('fcDays').addEventListener('change',apply);apply();
   }
-  async function load(){if(!view())return;renderShell();const{data,error}=await sb.from('documentos_cartera').select('id,cartera_id,cliente_id,vendedor_actual_id,vendedor_origen,moneda,cliente:cartera_clientes(nombre,codigo),vendedor:cartera_vendedores(nombre),vencimiento,saldo,estado').eq('estado','VIGENTE').range(0,9999);if(error){console.error(error);const b=document.getElementById('fcTranches');if(b)b.innerHTML='<div class="status">No se pudieron cargar los documentos para la proyección.</div>';return}state.docs=(data||[]).map(x=>({...x,_c:carteraDoc(x)}));apply();}
+  async function load(){
+    if(!view())return;
+    // Cargar los catálogos del módulo de forma independiente para evitar
+    // que el usuario abra Flujo de Caja antes de finalizar la carga inicial.
+    const [pc,sv]=await Promise.all([
+      sb.from('carteras').select('*').order('orden'),
+      sb.from('cartera_vendedores').select('*').eq('activo',true).order('nombre')
+    ]);
+    if(pc.error||sv.error){
+      console.error('Catálogos de Flujo de Caja:',pc.error||sv.error);
+      renderShell();
+      const b=document.getElementById('fcTranches');
+      if(b)b.innerHTML='<div class="status">No se pudieron cargar las carteras y los vendedores. Verifique el acceso e intente nuevamente.</div>';
+      return;
+    }
+    // Actualizar las referencias compartidas sin modificar datos de negocio.
+    carteras.splice(0,carteras.length,...(pc.data||[]));
+    vendedores.splice(0,vendedores.length,...(sv.data||[]));
+    window.carteras=carteras;
+    window.vendedores=vendedores;
+    renderShell();
+    const{data,error}=await sb.from('documentos_cartera').select('id,cartera_id,cliente_id,vendedor_actual_id,vendedor_origen,moneda,cliente:cartera_clientes(nombre,codigo),vendedor:cartera_vendedores(nombre),vencimiento,saldo,estado').eq('estado','VIGENTE').range(0,9999);
+    if(error){console.error(error);const b=document.getElementById('fcTranches');if(b)b.innerHTML='<div class="status">No se pudieron cargar los documentos para la proyección.</div>';return}
+    state.docs=(data||[]).map(x=>({...x,_c:carteraDoc(x)}));
+    apply();
+  }
   function rates(){return{overdue:Math.max(0,Math.min(100,Number(document.getElementById('fcRateOverdue')?.value||100))),b0:Math.max(0,Math.min(100,Number(document.getElementById('fcRate0')?.value||100))),b1:Math.max(0,Math.min(100,Number(document.getElementById('fcRate1')?.value||100))),b2:Math.max(0,Math.min(100,Number(document.getElementById('fcRate2')?.value||100))),b3:Math.max(0,Math.min(100,Number(document.getElementById('fcRate3')?.value||100)))}}
   function classify(d,t){if(!d)return{key:'b3',label:'+90 días',rate:'b3',diff:null};const n=diffFC(d,t);if(n<0)return{key:'overdue',label:'Vencido',rate:'overdue',diff:n};if(n<=30)return{key:'b0',label:'0–30 días',rate:'b0',diff:n};if(n<=60)return{key:'b1',label:'31–60 días',rate:'b1',diff:n};if(n<=90)return{key:'b2',label:'61–90 días',rate:'b2',diff:n};return{key:'b3',label:'+90 días',rate:'b3',diff:n}}
   function filtered(){const cur=document.getElementById('fcCurrency')?.value||'TODAS',pid=document.getElementById('fcPortfolio')?.value||'TODAS',sid=document.getElementById('fcSeller')?.value||'TODOS';return state.docs.filter(x=>{const m=monedaDoc(x);if(cur!=='TODAS'&&m!==cur)return false;if(pid!=='TODAS'&&String(x.cartera_id)!==String(pid))return false;if(sid!=='TODOS'&&String(x.vendedor_actual_id||'')!==String(sid))return false;return true}).map(x=>({...x,_c:x._c||carteraDoc(x),_m:monedaDoc(x)}));}
