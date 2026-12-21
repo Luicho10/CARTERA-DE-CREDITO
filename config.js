@@ -10,6 +10,28 @@ window.CARTERA_CONFIG={supabaseUrl:'https://layqqdkatatutmexoqrl.supabase.co',su
     if(!app)return;
     app.style.display='none';
 
+    const topbar=app.querySelector('.topbar');
+    const logoutControl=document.createElement('button');
+    logoutControl.id='cartLogout';
+    logoutControl.type='button';
+    logoutControl.textContent='Cerrar sesión';
+    logoutControl.style.cssText='padding:9px 14px;border:1px solid #b8cdb8;border-radius:7px;background:#fff;color:#176b3a;font-weight:700;cursor:pointer;white-space:nowrap;';
+    if(topbar)topbar.appendChild(logoutControl);
+    logoutControl.addEventListener('click',async()=>{
+      logoutControl.disabled=true;
+      logoutControl.textContent='Cerrando…';
+      try{
+        const {error}=await client.auth.signOut();
+        if(error)throw error;
+        open('Sesión cerrada.');
+      }catch(error){
+        console.error('Cierre de sesión:',error);
+        logoutControl.disabled=false;
+        logoutControl.textContent='Cerrar sesión';
+        alert('No se pudo cerrar la sesión. Intente nuevamente.');
+      }
+    });
+
     const gate=document.createElement('div');
     gate.id='authGate';
     gate.innerHTML='<div class="auth-box"><div class="auth-brand">CARTERA DE CRÉDITO</div><div class="auth-sub">Acceso restringido · Ingrese su correo registrado</div><form id="authForm"><input id="authEmail" type="email" autocomplete="email" placeholder="Correo electrónico" required><button type="submit">ENVIAR ENLACE DE ACCESO</button><div id="authMsg" role="status" aria-live="polite"></div></form><button id="logoutBtn" type="button" class="auth-link" style="display:none">Cerrar sesión</button></div>';
@@ -30,12 +52,16 @@ window.CARTERA_CONFIG={supabaseUrl:'https://layqqdkatatutmexoqrl.supabase.co',su
       gate.style.display='flex';
       app.style.display='none';
       logoutBtn.style.display='none';
+      logoutControl.style.display='none';
       if(message)msg.textContent=message;
     };
     const close=()=>{
       allowed=true;
       gate.style.display='none';
       app.style.display='';
+      logoutControl.style.display='inline-block';
+      logoutControl.disabled=false;
+      logoutControl.textContent='Cerrar sesión';
     };
 
     async function validateSession(){
